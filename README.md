@@ -47,11 +47,17 @@ console.log(tags); // ['TypeScript', 'JavaScript', 'TypeScript']
 
 ## 사용 환경
 
-ESM 전용이며 공개 진입점은 `@cp949/utilx` 하나다. TypeScript에서는 `lib`에 `"DOM"`이 필요하며, 모듈 해석은 `nodenext`와 `bundler`를 지원한다. `node10`은 지원하지 않는다.
+ESM 전용이다. 전체 유틸을 제공하는 `@cp949/utilx`는 TypeScript의 `lib`에 `"DOM"`이 필요하다. 데이터 처리 유틸만 쓴다면 `@cp949/utilx/core`로 가져와 `lib: ["ES2019"]`로 컴파일할 수 있다. 두 진입점 모두 `nodenext`와 `bundler`를 지원한다. `node10`은 지원하지 않는다.
+
+```ts
+import { parseIntegerOrUndefined } from "@cp949/utilx/core";
+
+parseIntegerOrUndefined("42"); // 42
+```
 
 import만으로는 DOM에 접근하지 않아 서버에서도 import할 수 있다. 다운로드·클립보드 등 Web API를 사용하는 기능은 해당 API가 있는 환경에서 호출해야 한다.
 
-1.x와 2.x는 API 이름과 동작이 다르다. 기존 사용자는 [마이그레이션 가이드](https://github.com/cp949/utilx/blob/main/docs/migration.md)를 먼저 확인한다.
+버전을 올릴 때는 기존 버전에 맞는 [1.x 이전 절차](https://github.com/cp949/utilx/blob/main/docs/migration.md#1x에서-옮기기) 또는 [2.x → 3.x 이전 절차](https://github.com/cp949/utilx/blob/main/docs/migration.md#2x에서-3x로-옮기기)를 확인한다.
 
 ## 기여
 

@@ -7,10 +7,10 @@
  * 1. 정적 검사: 파일 집합(허용 목록), README·LICENSE, exports 대상 파일, 내부 상대 import 해석
  * 2. DOM 없는 별도 Node 프로세스에서 bare ESM import
  * 3. TypeScript 소비자 컴파일: `nodenext`, `bundler`(DOM lib 포함)
- * 4. DOM lib 없는 컴파일이 `TS2304`로 실패하는지(타입 소비의 DOM lib 요구 조건을 고정)
+ * 4. DOM lib 없이 루트는 `TS2304`로 실패하고 `./core`는 두 해석 방식에서 통과하는지 확인
  *
  * 정적 검사에서 문제가 나오면 2~4는 같은 원인으로 중복 실패하므로 실행하지 않는다.
- * `node10` 해석, CJS, 공개 서브패스 추가, publish는 범위 밖이다.
+ * `node10` 해석, CJS, publish는 범위 밖이다.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -38,7 +38,7 @@ const TSC = fileURLToPath(
 const ALLOWED_ROOT_FILES = ["package.json", "README.md", "LICENSE"];
 const REQUIRED_FILES = ["README.md", "LICENSE"];
 
-/** 소비자 컴파일 구성. DOM lib이 있는 구성은 통과해야 한다. */
+/** 지원하는 TypeScript 모듈 해석 구성. */
 const TS_CONSUMERS = [
   { name: "nodenext", module: "nodenext", resolution: "nodenext" },
   { name: "bundler", module: "esnext", resolution: "bundler" },
@@ -258,8 +258,8 @@ function compile(consumerDir, name, options) {
   return runIn(consumerDir, process.execPath, [TSC, "-p", config]);
 }
 
-/** TypeScript 소비자를 컴파일한다. DOM lib이 있는 구성은 통과해야 하고, 없는 구성은 `TS2304`로 실패해야 한다. */
-function checkTypeScriptConsumers(consumerDir, specifiers) {
+/** 컴파일할 공개 진입점을 소비자 파일에 적는다. */
+function writeConsumerImports(consumerDir, specifiers) {
   writeFileSync(
     join(consumerDir, "consumer.ts"),
     specifiers
@@ -270,7 +270,11 @@ function checkTypeScriptConsumers(consumerDir, specifiers) {
       )
       .join("\n"),
   );
+}
 
+/** 루트 진입점과 core 서브패스의 DOM 요구 조건을 검증한다. */
+function checkTypeScriptConsumers(consumerDir, packageName, specifiers) {
+  writeConsumerImports(consumerDir, specifiers);
   const problems = [];
   for (const { name, module, resolution } of TS_CONSUMERS) {
     const result = compile(consumerDir, name, {
@@ -285,19 +289,39 @@ function checkTypeScriptConsumers(consumerDir, specifiers) {
     }
   }
 
-  const withoutDom = compile(consumerDir, "no-dom", {
-    module: "nodenext",
-    moduleResolution: "nodenext",
-    lib: ["ES2019"],
-  });
-  if (withoutDom.status === 0) {
-    problems.push(
-      "DOM lib 없이 skipLibCheck:false 컴파일이 통과했다. 선언이 DOM 타입을 쓰지 않게 바뀌었다면 README의 DOM lib 요구 조건과 이 검사를 함께 고쳐야 한다",
-    );
-  } else if (!withoutDom.stdout.includes("TS2304")) {
-    problems.push(
-      `DOM lib 없는 컴파일이 TS2304가 아닌 오류로 실패했다:\n  ${head(withoutDom.stdout || withoutDom.stderr)}`,
-    );
+  if (specifiers.includes(packageName)) {
+    writeConsumerImports(consumerDir, [packageName]);
+    const withoutDom = compile(consumerDir, "no-dom", {
+      module: "nodenext",
+      moduleResolution: "nodenext",
+      lib: ["ES2019"],
+    });
+    if (withoutDom.status === 0) {
+      problems.push(
+        "루트 진입점이 DOM lib 없이 skipLibCheck:false 컴파일을 통과했다. README의 DOM lib 요구 조건과 이 검사를 함께 고쳐야 한다",
+      );
+    } else if (!withoutDom.stdout.includes("TS2304")) {
+      problems.push(
+        `루트 진입점의 DOM lib 없는 컴파일이 TS2304가 아닌 오류로 실패했다:\n  ${head(withoutDom.stdout || withoutDom.stderr)}`,
+      );
+    }
+  }
+
+  const coreSpecifier = `${packageName}/core`;
+  if (specifiers.includes(coreSpecifier)) {
+    writeConsumerImports(consumerDir, [coreSpecifier]);
+    for (const { name, module, resolution } of TS_CONSUMERS) {
+      const result = compile(consumerDir, `core-${name}`, {
+        module,
+        moduleResolution: resolution,
+        lib: ["ES2019"],
+      });
+      if (result.status !== 0) {
+        problems.push(
+          `TypeScript 소비자(${resolution}, core, DOM lib 없음) 컴파일이 실패했다:\n  ${head(result.stdout || result.stderr)}`,
+        );
+      }
+    }
   }
   return problems;
 }
@@ -319,7 +343,7 @@ function checkPackage(pkg) {
     const specifiers = specifiersOf(manifest);
     return [
       ...checkRuntimeImport(consumerDir, specifiers),
-      ...checkTypeScriptConsumers(consumerDir, specifiers),
+      ...checkTypeScriptConsumers(consumerDir, manifest.name, specifiers),
     ];
   } finally {
     rmSync(out, { recursive: true, force: true });

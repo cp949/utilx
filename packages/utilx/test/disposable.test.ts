@@ -251,7 +251,7 @@ describe("DisposableScope", () => {
 
     it("abort가 던져도 cleanup은 모두 실행하고 그 예외를 errors 맨 앞에 담는다", () => {
       const scope = new DisposableScope();
-      void scope.signal;
+      expect(scope.signal.aborted).toBe(false);
       const abortError = new Error("abort 실패");
       const cleanupError = new Error("cleanup 실패");
       const last = vi.fn();

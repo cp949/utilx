@@ -30,11 +30,13 @@ function recordPair(pairs: ComparedPairs, a: object, b: object): boolean {
   return false;
 }
 
-function isDeepEqualInternal(
+type ComparisonFrame = Generator<ComparisonFrame, boolean, void>;
+
+function comparePair(
   a: unknown,
   b: unknown,
   comparing: ComparedPairs,
-): boolean {
+): boolean | ComparisonFrame {
   if (Object.is(a, b)) return true;
   if (
     typeof a !== "object" ||
@@ -47,17 +49,28 @@ function isDeepEqualInternal(
 
   // 순환 참조: 이미 만난 쌍을 다시 만나면 지금까지 다르지 않았으므로 같다고 본다.
   // 왼쪽 객체마다 여러 상대를 기록해야 한다. 하나만 기록하면 길이가 다른 순환에서 덮어써져 끝나지 않는다.
-  // 쌍은 호출이 끝날 때까지 지우지 않는다. 다르다는 결과는 바로 최상위까지 반환되므로 결과가 틀어지지 않는다.
+  // 쌍은 비교가 끝날 때까지 지우지 않는다. 첫 불일치에서 비교를 중단하므로 결과가 틀어지지 않는다.
   // 주의: false를 받고도 다른 후보로 비교를 이어 가는 분기(예: Set 요소의 깊은 비교)를 추가하면
   // 실패한 쌍이 같다고 남으므로 이 기록 방식을 그대로 쓸 수 없다.
   if (recordPair(comparing, a, b)) return true;
 
+  // 생성기 실행은 순회 루프가 맡는다. 여기서는 다음 비교에 필요한 프레임만 만든다.
+  return compareObjects(a, b, comparing);
+}
+
+function* compareObjects(
+  a: object,
+  b: object,
+  comparing: ComparedPairs,
+): ComparisonFrame {
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
       return false;
     }
     for (let index = 0; index < a.length; index += 1) {
-      if (!isDeepEqualInternal(a[index], b[index], comparing)) return false;
+      const child = comparePair(a[index], b[index], comparing);
+      if (child === false) return false;
+      if (child !== true) yield child;
     }
     return true;
   }
@@ -78,12 +91,10 @@ function isDeepEqualInternal(
     const mapB = b as Map<unknown, unknown>;
     if (mapA.size !== mapB.size) return false;
     for (const [key, value] of mapA) {
-      if (
-        !mapB.has(key) ||
-        !isDeepEqualInternal(value, mapB.get(key), comparing)
-      ) {
-        return false;
-      }
+      if (!mapB.has(key)) return false;
+      const child = comparePair(value, mapB.get(key), comparing);
+      if (child === false) return false;
+      if (child !== true) yield child;
     }
     return true;
   }
@@ -102,13 +113,17 @@ function isDeepEqualInternal(
 
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
-  return keys.every(
-    (key) => hasOwn(b, key) && isDeepEqualInternal(a[key], b[key], comparing),
-  );
+  for (const key of keys) {
+    if (!hasOwn(b, key)) return false;
+    const child = comparePair(a[key], b[key], comparing);
+    if (child === false) return false;
+    if (child !== true) yield child;
+  }
+  return true;
 }
 
 /**
- * 중첩된 배열, 평범한 객체, `Date`, `RegExp`, `Map`을 재귀적으로 비교한다.
+ * 중첩된 배열, 평범한 객체, `Date`, `RegExp`, `Map`을 깊게 비교한다.
  * `Map`의 키는 `SameValueZero`로 찾으므로 객체 키는 같은 참조여야 하고, 값은 깊게 비교한다.
  * 순환 참조도 처리한다. 순환 길이가 달라도 펼친 값이 같으면 같다고 본다. `Set`의 요소는 깊게 비교하지 않고 `SameValueZero`로 비교한다.
  *
@@ -118,5 +133,33 @@ function isDeepEqualInternal(
  * isDeepEqual(new Map([['k', { v: 1 }]]), new Map([['k', { v: 1 }]])); // true
  */
 export function isDeepEqual(a: unknown, b: unknown): boolean {
-  return isDeepEqualInternal(a, b, { first: new Map(), rest: new Map() });
+  const comparing: ComparedPairs = { first: new Map(), rest: new Map() };
+  let comparison = comparePair(a, b, comparing);
+  const pending: ComparisonFrame[] = [];
+  let failure: { error: unknown } | undefined;
+
+  try {
+    while (comparison !== false) {
+      if (comparison !== true) pending.push(comparison);
+      const current = pending[pending.length - 1];
+      if (current === undefined) return true;
+
+      // 자식 쌍을 끝까지 비교한 뒤에만 현재 객체의 다음 자식을 읽는다.
+      comparison = current.next().value;
+      if (comparison === true) pending.pop();
+    }
+  } catch (error) {
+    failure = { error };
+  }
+
+  // 중단된 Map 반복자를 안쪽부터 닫는다. 닫는 중 예외가 나도 먼저 발생한 예외를 유지한다.
+  for (const current of pending.reverse()) {
+    try {
+      current.return(false);
+    } catch (error) {
+      failure ??= { error };
+    }
+  }
+  if (failure !== undefined) throw failure.error;
+  return false;
 }

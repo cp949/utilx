@@ -217,6 +217,36 @@ describe("indexOfUint8Array / includesUint8Array", () => {
     expect(indexOfUint8Array(bytes(), bytes())).toBe(0);
   });
 
+  it.each([15, 16, 17, 257])(
+    "길이 %i 바이트의 접두사가 반복되는 뷰에서 첫 일치 위치를 찾는다",
+    (length) => {
+      const needle = Uint8Array.from({ length: length + 4 }, (_, index) =>
+        index % 3 === 1 ? 2 : 1,
+      ).subarray(2, length + 2);
+      needle[length - 2] = 3;
+      const haystack = Uint8Array.from({ length: length * 8 + 5 }, (_, index) =>
+        index % 3 === 1 ? 2 : 1,
+      ).subarray(2, length * 8 + 2);
+      const first = length * 3;
+      const last = haystack.length - length;
+
+      expect(indexOfUint8Array(haystack, needle)).toBe(-1);
+      haystack.set(needle, last);
+      expect(indexOfUint8Array(haystack, needle)).toBe(last);
+      haystack.set(needle, first);
+      expect(indexOfUint8Array(haystack, needle)).toBe(first);
+    },
+  );
+
+  it("실패한 후보와 겹치는 바이트열도 찾는다", () => {
+    const needle = new Uint8Array(32).fill(1);
+    const haystack = new Uint8Array(34).fill(1);
+    needle[31] = 2;
+    haystack[33] = 2;
+
+    expect(indexOfUint8Array(haystack, needle)).toBe(2);
+  });
+
   it("includesUint8Array는 포함 여부를 돌려준다", () => {
     expect(includesUint8Array(array, bytes(3, 2))).toBe(true);
     expect(includesUint8Array(array, bytes(9))).toBe(false);
