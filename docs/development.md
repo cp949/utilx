@@ -44,7 +44,7 @@ pnpm verify
 | `pnpm test:browser`          | Playwright가 관리하는 최신 Chromium. 브라우저가 없으면 `pnpm exec playwright install chromium`  |
 | `pnpm test:browser:chrome83` | podman 컨테이너의 Chrome 83(`docker/chrome83`). podman이 없으면 docker로 대체하지 않고 실패한다 |
 
-Chrome 75는 실행하지 않는다. Playwright가 Chrome 82 이상을 요구하므로 Chrome 83이 실행 가능한 가장 낮은 버전이다. 하한(75)은 `check:escompat`의 정적 검사로만 확인한다. 시나리오, 실행 조건 기록, 수동 시나리오는 [docs/browser-verification.md](https://github.com/cp949/utilx/blob/main/docs/browser-verification.md)에 있다.
+Chrome 75 하한은 `check:escompat`의 정적 검사로 확인한다. Chrome 83 실행 결과는 설치한 `@playwright/test` 버전에 따라 달라진다. 버전 변경 절차와 테스트 결과는 [브라우저 검증](browser-verification.md#playwright-버전-변경)을 따른다.
 
 ## 배포
 

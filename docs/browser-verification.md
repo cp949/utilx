@@ -7,7 +7,7 @@ Node 단위 테스트(`pnpm test`)와 정적 검사(`pnpm check:escompat`)가 �
 | project           | 브라우저                                 | 의미                                                                  |
 | ----------------- | ---------------------------------------- | --------------------------------------------------------------------- |
 | `chromium-latest` | Playwright가 관리하는 최신 Chromium      | 최신 브라우저 회귀 검증. Chrome 75 하한의 증거가 아니다               |
-| `chrome83`        | podman 컨테이너의 Chromium 83.0.4103.116 | 하한에 가장 가까운 실행 증거. Chrome 75 통과로 해석하지 않는다        |
+| `chrome83`        | podman 컨테이너의 Chromium 83.0.4103.116 | 구형 브라우저 회귀 검증. Playwright 버전별 결과는 아래 표에 기록한다  |
 | (없음)            | Chrome 75                                | 실행하지 않았다. 하한(75)은 `check:escompat`의 정적 검사로만 확인한다 |
 
 Chrome 75를 실행하지 못하는 이유는 Playwright가 페이지 생성 때 호출하는 CDP `Browser.setDownloadBehavior`가 Chrome 82부터 있기 때문이다. Chrome 75를 실행하려면 Playwright를 쓰지 않는 별도 구동 방식이 필요하다. 이 저장소는 그 비용을 아직 조사하지 않았다.
@@ -23,6 +23,14 @@ pnpm test:browser:chrome83   # Chrome 83 컨테이너(podman 필요)
 - 최신 Chromium이 없으면 `pnpm exec playwright install chromium`을 실행한다.
 - Chrome 83 이미지는 `docker/chrome83/Dockerfile`이다. 빌드에 `snapshot.debian.org`와 `nodejs.org` 접속이 필요하다.
 - 실행마다 `test-results/browser-report-<project>.json`을 만든다. 이 파일은 gitignore 대상이다. 브라우저 버전, OS, origin, 권한 조건 중 하나라도 비면 실행이 실패한다.
+
+## Playwright 버전 변경
+
+1. 갱신 전 `package.json`과 `pnpm-lock.yaml`의 `@playwright/test` 버전을 확인한다. 기존 결과가 없거나 테스트 입력이 바뀌었으면 기존 버전으로 두 브라우저 검사를 실행한다.
+2. 후보 버전으로 `pnpm test:browser`와 `pnpm test:browser:chrome83`을 순서대로 실행한다. 두 검사 모두 fixture 포트 `4601`을 사용한다. `pnpm verify`는 브라우저 검사를 포함하지 않는다.
+3. 전후 실패를 시나리오와 오류 메시지로 대조한다. 새 실패가 생기면 원인을 확인하기 전까지 기존 버전을 유지한다. 실패가 재현되면 해당 버전, 브라우저 버전, 통과·실패·건너뜀 수를 아래 기록에 추가한다. 테스트 실행 전 막힌 경우에는 막힌 단계와 미실행 범위를 기록한다.
+
+Chrome 83에서 Playwright `1.65.0`과 `1.65.2`의 `page.click()`은 요소의 표시 상태를 검사할 때 `element.checkVisibility()`를 호출한다. Chrome 83에는 이 메서드가 없어 클릭 시나리오 15개가 `TypeError: element.checkVisibility is not a function`으로 실패한다. 이 오류는 `1.65.2` 갱신 전 `1.65.0`에서 이미 재현됐다.
 
 ## 자동화한 시나리오
 
@@ -48,16 +56,19 @@ Chrome 83 컨테이너는 `LANG=C.UTF-8`이 필요하다. 로케일이 없으면
 | 권한   | `none`(권한을 바꾸지 않음), `granted`(`clipboard-read`·`clipboard-write` 허용), `denied`(`grantPermissions([])`로 모두 거부). 시나리오마다 리포트의 `permissions`에 기록한다 |
 | 모드   | 헤드리스. 시나리오마다 새 컨텍스트를 쓴다                                                                                                                                    |
 
-## 마지막 실행 결과
+## Playwright 버전별 실행 기록
 
-2026-10-19 실행. 같은 소스에서 두 project를 순서대로 실행했다.
+| 실행일(KST) | `@playwright/test` | project           | Chromium 버전   | 통과 / 실패 / 건너뜀 |
+| ----------- | ------------------ | ----------------- | --------------- | -------------------- |
+| 2026-10-19  | `1.63.0`           | `chromium-latest` | `153.0.8010.12` | 20 / 0 / 0           |
+| 2026-10-19  | `1.63.0`           | `chrome83`        | `83.0.4103.116` | 20 / 0 / 0           |
+| 2026-12-04  | `1.65.0`           | `chrome83`        | `83.0.4103.116` | 5 / 15 / 0           |
+| 2026-12-04  | `1.65.2`           | `chromium-latest` | `159.0.8154.6`  | 20 / 0 / 0           |
+| 2026-12-04  | `1.65.2`           | `chrome83`        | `83.0.4103.116` | 5 / 15 / 0           |
 
-| project           | 브라우저               | OS                                                                     | 결과                              |
-| ----------------- | ---------------------- | ---------------------------------------------------------------------- | --------------------------------- |
-| `chromium-latest` | Chromium 153.0.8010.12 | Ubuntu 22.04.5 LTS, 커널 6.6.114.1-microsoft-standard-WSL2 (WSL2), x64 | 20개 중 통과 20, 실패 0, 건너뜀 0 |
-| `chrome83`        | Chromium 83.0.4103.116 | Debian GNU/Linux 10 (buster) 컨테이너(podman), 같은 커널, x64          | 20개 중 통과 20, 실패 0, 건너뜀 0 |
-
-Chrome 75 실행 결과는 없다.
+- `1.63.0` 결과는 `e3ca630` 시점의 기록이다. 최신 Chromium은 Ubuntu 22.04.5 LTS에서 실행했다.
+- `1.65.2`의 최신 Chromium은 Ubuntu 24.04.5 LTS에서 실행했다. Chrome 83 이미지 재빌드가 시간 초과되어 `1.65.0`과 `1.65.2`의 Chrome 83 검증에는 동일한 기존 Debian GNU/Linux 10 (buster) 이미지를 사용했다. fixture 서버를 호스트에서 먼저 시작하고 임시 Playwright 설정으로 재사용했다.
+- 모든 기록은 WSL2 x64, 커널 `6.6.114.1-microsoft-standard-WSL2`에서 얻었다. Chrome 75 실행과 `1.65.0`의 2026-12-04 최신 Chromium 비교는 미실행이다.
 
 ## 수동 시나리오
 
