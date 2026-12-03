@@ -30,7 +30,7 @@ pnpm test:browser:chrome83   # Chrome 83 컨테이너(podman 필요)
 2. 후보 버전으로 `pnpm test:browser`와 `pnpm test:browser:chrome83`을 순서대로 실행한다. 두 검사 모두 fixture 포트 `4601`을 사용한다. `pnpm verify`는 브라우저 검사를 포함하지 않는다.
 3. 전후 실패를 시나리오와 오류 메시지로 대조한다. 새 실패가 생기면 원인을 확인하기 전까지 기존 버전을 유지한다. 실패가 재현되면 해당 버전, 브라우저 버전, 통과·실패·건너뜀 수를 아래 기록에 추가한다. 테스트 실행 전 막힌 경우에는 막힌 단계와 미실행 범위를 기록한다.
 
-Chrome 83에서 Playwright `1.65.0`과 `1.65.2`의 `page.click()`은 요소의 표시 상태를 검사할 때 `element.checkVisibility()`를 호출한다. Chrome 83에는 이 메서드가 없어 클릭 시나리오 15개가 `TypeError: element.checkVisibility is not a function`으로 실패한다. 이 오류는 `1.65.2` 갱신 전 `1.65.0`에서 이미 재현됐다.
+클릭 전 검사를 그대로 실행한 Chrome 83에서는 Playwright `1.65.0`과 `1.65.2` 모두 클릭 시나리오 15개가 `TypeError: element.checkVisibility is not a function`으로 실패했다. 현재 fixture는 [클릭 검증 방식](#클릭-검증-방식)에 따라 이 제한을 처리한다.
 
 ## 자동화한 시나리오
 
@@ -41,6 +41,15 @@ Chrome 83에서 Playwright `1.65.0`과 `1.65.2`의 `page.click()`은 요소의 �
 | object URL 수명 | 4           | `downloadBlob`의 40000ms 해제(`page.clock`), `ObjectUrlRegistry`의 acquire·release·revoke·revokeAll·close를 `fetch`로 확인                             |
 | 클립보드        | 3           | 권한 허용(쓰기 후 읽기), 권한 거부, 비보안 origin                                                                                                      |
 | 프레임 완료     | 2           | 동기 코드 이후·먼저 등록한 rAF 콜백 이후 완료, `await`마다 프레임 1회 이상 경과                                                                        |
+
+## 클릭 검증 방식
+
+Playwright 1.65의 클릭 전 검사는 `element.checkVisibility()`를 호출한다. Chrome 83에는 이 API가 없다.
+
+- Chromium 105 미만에서는 `e2e/fixtures.ts`가 `page.click`에 `force: true`를 붙인다.
+- `chrome83`은 보임·활성·가려짐 같은 클릭 전 검사를 하지 않는다. `chromium-latest`는 검사를 유지한다.
+- 클릭 입력은 실제 마우스 이벤트다. 클립보드와 다운로드에 필요한 user activation이 유지된다.
+- `locator.click`, `locator.evaluate` 같은 locator 조작은 `chrome83`에서 같은 에러로 실패한다. 새 시나리오의 클릭은 `page.click`을 쓴다.
 
 ## 다운로드 검증 방식
 
@@ -58,17 +67,24 @@ Chrome 83 컨테이너는 `LANG=C.UTF-8`이 필요하다. 로케일이 없으면
 
 ## Playwright 버전별 실행 기록
 
-| 실행일(KST) | `@playwright/test` | project           | Chromium 버전   | 통과 / 실패 / 건너뜀 |
-| ----------- | ------------------ | ----------------- | --------------- | -------------------- |
-| 2026-10-19  | `1.63.0`           | `chromium-latest` | `153.0.8010.12` | 20 / 0 / 0           |
-| 2026-10-19  | `1.63.0`           | `chrome83`        | `83.0.4103.116` | 20 / 0 / 0           |
-| 2026-12-04  | `1.65.0`           | `chrome83`        | `83.0.4103.116` | 5 / 15 / 0           |
-| 2026-12-04  | `1.65.2`           | `chromium-latest` | `159.0.8154.6`  | 20 / 0 / 0           |
-| 2026-12-04  | `1.65.2`           | `chrome83`        | `83.0.4103.116` | 5 / 15 / 0           |
+| 실행일(KST) | `@playwright/test` | project           | Chromium 버전   | 클릭 보정 fixture | 통과 / 실패 / 건너뜀 |
+| ----------- | ------------------ | ----------------- | --------------- | ----------------- | -------------------- |
+| 2026-10-19  | `1.63.0`           | `chromium-latest` | `153.0.8010.12` | 적용 전           | 20 / 0 / 0           |
+| 2026-10-19  | `1.63.0`           | `chrome83`        | `83.0.4103.116` | 적용 전           | 20 / 0 / 0           |
+| 2026-11-27  | `1.65.1`           | `chromium-latest` | `159.0.8154.6`  | 적용 후           | 20 / 0 / 0           |
+| 2026-11-27  | `1.65.1`           | `chrome83`        | `83.0.4103.116` | 적용 후           | 20 / 0 / 0           |
+| 2026-12-04  | `1.65.0`           | `chrome83`        | `83.0.4103.116` | 적용 전           | 5 / 15 / 0           |
+| 2026-12-04  | `1.65.2`           | `chromium-latest` | `159.0.8154.6`  | 적용 전           | 20 / 0 / 0           |
+| 2026-12-04  | `1.65.2`           | `chrome83`        | `83.0.4103.116` | 적용 전           | 5 / 15 / 0           |
+| 2026-12-04  | `1.65.2`           | `chromium-latest` | `159.0.8154.6`  | 적용 후           | 20 / 0 / 0           |
+| 2026-12-04  | `1.65.2`           | `chrome83`        | `83.0.4103.116` | 적용 후           | 20 / 0 / 0           |
 
 - `1.63.0` 결과는 `e3ca630` 시점의 기록이다. 최신 Chromium은 Ubuntu 22.04.5 LTS에서 실행했다.
-- `1.65.2`의 최신 Chromium은 Ubuntu 24.04.5 LTS에서 실행했다. Chrome 83 이미지 재빌드가 시간 초과되어 `1.65.0`과 `1.65.2`의 Chrome 83 검증에는 동일한 기존 Debian GNU/Linux 10 (buster) 이미지를 사용했다. fixture 서버를 호스트에서 먼저 시작하고 임시 Playwright 설정으로 재사용했다.
-- 모든 기록은 WSL2 x64, 커널 `6.6.114.1-microsoft-standard-WSL2`에서 얻었다. Chrome 75 실행과 `1.65.0`의 2026-12-04 최신 Chromium 비교는 미실행이다.
+- `1.65.1` 결과는 `607c41f` 시점의 기록이다. 클릭 fixture를 적용했으며, 최신 Chromium은 Ubuntu 26.04.1 LTS x64, 커널 `7.0.0-44-generic`에서 실행했다.
+- 2026-12-04 병합 전 `1.65.2`의 최신 Chromium은 Ubuntu 24.04.5 LTS에서 실행했다. Chrome 83 이미지 재빌드가 시간 초과되어 `1.65.0`과 `1.65.2`의 Chrome 83 검증에는 동일한 기존 Debian GNU/Linux 10 (buster) 이미지를 사용했다. fixture 서버를 호스트에서 먼저 시작하고 임시 Playwright 설정으로 재사용했다.
+- 2026-12-04 병합 후 두 프로젝트를 다시 실행했다. 최신 Chromium은 Ubuntu 24.04.5 LTS에서 실행했고, Chrome 83은 앞선 검증과 동일한 기존 이미지를 사용했다. 두 프로젝트 모두 호스트 fixture 서버를 재사용했다.
+- 2026-10-19 및 2026-12-04 검증은 WSL2 x64, 커널 `6.6.114.1-microsoft-standard-WSL2`에서 실행했다.
+- Chrome 75 실행과 `1.65.0`의 2026-12-04 최신 Chromium 비교는 미실행이다.
 
 ## 수동 시나리오
 
