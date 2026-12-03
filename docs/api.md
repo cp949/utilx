@@ -32,7 +32,9 @@
 
 DOM이 필요한 `downloadUrl`, `downloadBlob`, `downloadText`, `blobToFile`, `copyTextToClipboard`, `ObjectUrlRegistry`, `hasGetUserMedia`, `hasTouchSupport`, `hasWebBluetooth`, `hasWebSerial`는 호출할 때만 `document`, `URL.createObjectURL`, `File`, `window`, `navigator`에 접근한다. import만으로는 접근하지 않으므로 서버에서 import해도 안전하다.
 
-타입 선언은 `AbortSignal`, `AddEventListenerOptions`, `Window`, `Document`, `EventTarget` 같은 DOM 타입을 참조한다. TypeScript에서 소비하려면 `lib`에 `"DOM"`이 필요하다. `skipLibCheck: true`면 오류가 가려진다. 모듈 해석은 `nodenext`와 `bundler`를 검증하며, `exports`를 읽지 못하는 `node10`은 지원하지 않는다.
+`@cp949/utilx`의 타입 선언은 `AbortSignal`, `Window`, `Document`, `EventTarget` 등을 참조하므로 TypeScript의 `lib`에 `"DOM"`이 필요하다. `@cp949/utilx/core`는 위 표에서 문자열부터 버퍼까지의 데이터 유틸을 제공하며 `lib: ["ES2019"]`로 컴파일할 수 있다. 두 진입점은 `nodenext`와 `bundler`에서 검증한다. `exports`를 읽지 못하는 `node10`은 지원하지 않는다.
+
+`core`의 바이너리 변환 중 일부는 호출 환경의 `TextEncoder`, `TextDecoder`, `atob`, `btoa`를 사용한다.
 
 ### 문자열
 
@@ -289,7 +291,8 @@ joinUrl("http:", "example.com", "foo", "?a=1", "&b=2", "#top");
 - 빈 문자열 조각은 건너뛴다. 조각이 없거나 모두 비어 있으면 `''`다. 문자열이 아닌 조각(`null`, `undefined` 포함)은 `TypeError`다.
 - 조각 사이의 중복 `/`는 하나로 합친다. 첫 조각의 선행 `/`와 마지막 조각의 끝 `/`는 하나로 유지한다.
 - 첫 조각이 `http:` 같은 프로토콜뿐이면 다음 조각과 합치고 `//`로 맞춘다(`file:`은 `///` 유지). 프로토콜 상대 URL(`//cdn.example.com`)과 IPv6 호스트(`[::1]`)는 그대로 둔다.
-- `?`, `&`, `#`로 시작하는 조각은 `/` 없이 붙인다. 쿼리 조각은 `?a=1&b=2`로 합친다. `&`는 위치와 상관없이 쿼리 구분자로 보므로 경로에 `&`가 있으면 쓰지 않는다. `#` 뒤(해시)는 해석하지 않고, 비어 있으면 버린다.
+- `?`, `&`, `#`로 시작하는 조각은 `/` 없이 붙인다. 쿼리 조각은 `?a=1&b=2`로 합친다. 경로에 `&`가 있으면 쿼리 구분자로 처리된다.
+- 해시 내용을 그대로 전달하려면 `"#a/?b"`처럼 `#`와 함께 한 조각에 넣는다. 뒤에 별도 조각을 넘기면 조각 경계의 슬래시 정리 규칙을 적용한다. 빈 해시는 버린다.
 - 인코딩하지 않는다. 이미 인코딩된 `%2F` 등은 건드리지 않는다.
 
 ### 파일명

@@ -228,6 +228,37 @@ describe("check:consumer 게이트", () => {
   });
 
   describe("TypeScript 소비자", () => {
+    const coreManifest = manifestWith({
+      exports: {
+        ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+        "./core": { types: "./dist/core.d.ts", default: "./dist/core.js" },
+      },
+    });
+
+    it("core 서브패스는 DOM lib 없이 소비할 수 있다", () => {
+      const result = checkWith({
+        ...coreManifest,
+        "packages/lib/dist/core.js": 'export { a } from "./a.js";\n',
+        "packages/lib/dist/core.d.ts": "export declare const a: number;\n",
+      });
+      assert.deepEqual(result, { ok: true, problems: [] });
+    });
+
+    it("core 서브패스에서 DOM 타입을 다시 내보내면 실패한다", () => {
+      const problems = assertFails(
+        {
+          ...coreManifest,
+          "packages/lib/dist/core.js": 'export { listen } from "./a.js";\n',
+          "packages/lib/dist/core.d.ts": 'export { listen } from "./a.js";\n',
+        },
+        /TypeScript 소비자\(nodenext, core, DOM lib 없음\) 컴파일이 실패했다/,
+      );
+      assert.match(
+        problems.join("\n"),
+        /TypeScript 소비자\(bundler, core, DOM lib 없음\) 컴파일이 실패했다/,
+      );
+    });
+
     it("선언 파일에 타입 오류가 있으면 실패한다", () => {
       assertFails(
         {
@@ -244,7 +275,7 @@ describe("check:consumer 게이트", () => {
           "packages/lib/dist/a.d.ts":
             "export declare const a: number;\nexport declare function listen(): void;\n",
         },
-        /DOM lib 없이 skipLibCheck:false 컴파일이 통과했다/,
+        /루트 진입점이 DOM lib 없이 skipLibCheck:false 컴파일을 통과했다/,
       );
     });
   });

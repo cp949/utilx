@@ -129,6 +129,15 @@ describe("joinUrl", () => {
     expect(joinUrl("/", "test")).toBe("/test");
   });
 
+  it("루트와 다음 경로 사이의 슬래시를 하나로 맞춘다", () => {
+    expect(joinUrl("/", "/api")).toBe("/api");
+    expect(joinUrl("/", "///api", "/v1")).toBe("/api/v1");
+  });
+
+  it("중간 조각이 슬래시뿐이어도 루트를 유지한다", () => {
+    expect(joinUrl("/", "/", "/api")).toBe("/api");
+  });
+
   it("콜론이 있는 첫 조각을 프로토콜로 보지 않는다", () => {
     expect(joinUrl("/users/:userId", "/cars/:carId")).toBe(
       "/users/:userId/cars/:carId",
@@ -159,6 +168,32 @@ describe("joinUrl", () => {
     expect(joinUrl("http://example.com", "#a?b?c")).toBe(
       "http://example.com#a?b?c",
     );
+  });
+
+  it("해시 안의 구분자 앞 슬래시를 유지한다", () => {
+    expect(joinUrl("https://example.com", "#a/?b")).toBe(
+      "https://example.com#a/?b",
+    );
+    expect(joinUrl("https://example.com/#a/&b/#c")).toBe(
+      "https://example.com#a/&b/#c",
+    );
+  });
+
+  it("해시 끝의 슬래시 개수를 유지한다", () => {
+    expect(joinUrl("https://example.com", "#a///")).toBe(
+      "https://example.com#a///",
+    );
+  });
+
+  it("해시값을 별도 조각으로 받으면 조각 경계의 슬래시를 정리한다", () => {
+    expect(joinUrl("https://example.com", "#", "a///")).toBe(
+      "https://example.com#a/",
+    );
+  });
+
+  it("해시 안의 콜론을 프로토콜로 보지 않는다", () => {
+    expect(joinUrl("#a:b")).toBe("#a:b");
+    expect(joinUrl("path#a:", "b")).toBe("path#a:/b");
   });
 
   it("?로 끝나는 조각과 다음 조각을 이어 붙인다", () => {
@@ -200,6 +235,12 @@ describe("joinUrl: 사용처 경계 사례", () => {
   it("루트 조각을 보존한다", () => {
     expect(joinUrl("/", "a")).toBe("/a");
     expect(joinUrl("/")).toBe("/");
+  });
+
+  it("루트 경로 뒤에 쿼리나 해시만 와도 루트를 유지한다", () => {
+    expect(joinUrl("/", "/?query=123")).toBe("/?query=123");
+    expect(joinUrl("/", "/#hash")).toBe("/#hash");
+    expect(joinUrl("/", "?query=123", "#hash")).toBe("/?query=123#hash");
   });
 
   it("앞의 빈 조각을 건너뛰어도 선행 슬래시를 유지한다", () => {

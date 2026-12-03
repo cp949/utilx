@@ -73,12 +73,68 @@ describe("isDeepEqual", () => {
     expect(isDeepEqual(null, {})).toBe(false);
   });
 
-  it("중첩된 객체와 배열을 재귀적으로 비교한다", () => {
+  it("중첩된 객체와 배열을 깊게 비교한다", () => {
     expect(
       isDeepEqual({ a: [1, { b: 2 }], c: "x" }, { c: "x", a: [1, { b: 2 }] }),
     ).toBe(true);
     expect(isDeepEqual({ a: [1, { b: 2 }] }, { a: [1, { b: 3 }] })).toBe(false);
     expect(isDeepEqual({ a: [1, 2] }, { a: [1, 2, 3] })).toBe(false);
+  });
+
+  it.each([
+    { name: "객체", wrap: (value: unknown) => ({ value }) },
+    { name: "배열", wrap: (value: unknown) => [value] },
+    { name: "Map", wrap: (value: unknown) => new Map([["value", value]]) },
+  ])("$name 깊이가 10,000이어도 같은 값을 비교한다", ({ wrap }) => {
+    let a: unknown = 1;
+    let b: unknown = 1;
+    for (let index = 0; index < 10_000; index += 1) {
+      a = wrap(a);
+      b = wrap(b);
+    }
+
+    expect(isDeepEqual(a, b)).toBe(true);
+  });
+
+  it("중첩 깊이가 10,000이어도 마지막 값의 차이를 찾는다", () => {
+    let a: unknown = 1;
+    let b: unknown = 2;
+    for (let index = 0; index < 5_000; index += 1) {
+      a = { value: [a] };
+      b = { value: [b] };
+    }
+
+    expect(isDeepEqual(a, b)).toBe(false);
+  });
+
+  it("중첩 값이 다르면 다음 키의 getter를 호출하지 않는다", () => {
+    const a = {
+      first: { value: 1 },
+      get last(): number {
+        throw new Error("다음 키를 읽었다");
+      },
+    };
+
+    expect(isDeepEqual(a, { first: { value: 2 }, last: 0 })).toBe(false);
+  });
+
+  it("중첩 값이 다른 Map은 다음 항목을 읽지 않고 반복자를 닫는다", () => {
+    const a = new Map([["value", { nested: 1 }]]);
+    const b = new Map([["value", { nested: 2 }]]);
+    let closed = false;
+    Object.defineProperty(a, Symbol.iterator, {
+      value: function* () {
+        try {
+          yield ["value", { nested: 1 }];
+          throw new Error("다음 항목을 읽었다");
+        } finally {
+          closed = true;
+        }
+      },
+    });
+
+    expect(isDeepEqual(a, b)).toBe(false);
+    expect(closed).toBe(true);
   });
 
   it("배열과 객체를 구분한다", () => {
@@ -105,7 +161,7 @@ describe("isDeepEqual", () => {
     expect(isDeepEqual(/a/, /b/)).toBe(false);
   });
 
-  it("Map은 키를 SameValueZero로 찾고 값은 재귀 비교한다", () => {
+  it("Map은 키를 SameValueZero로 찾고 값은 깊게 비교한다", () => {
     expect(
       isDeepEqual(new Map([["k", { v: 1 }]]), new Map([["k", { v: 1 }]])),
     ).toBe(true);
@@ -116,7 +172,7 @@ describe("isDeepEqual", () => {
     expect(isDeepEqual(new Map(), new Map([["a", 1]]))).toBe(false);
   });
 
-  it("Map의 객체 키는 같은 참조여야 하고 값만 재귀 비교한다", () => {
+  it("Map의 객체 키는 같은 참조여야 하고 값만 깊게 비교한다", () => {
     const key = { id: 1 };
     expect(
       isDeepEqual(new Map([[key, { v: 1 }]]), new Map([[key, { v: 1 }]])),

@@ -24,6 +24,12 @@ pnpm test:browser:chrome83   # Chrome 83 컨테이너(podman 필요)
 - Chrome 83 이미지는 `docker/chrome83/Dockerfile`이다. 빌드에 `snapshot.debian.org`와 `nodejs.org` 접속이 필요하다.
 - 실행마다 `test-results/browser-report-<project>.json`을 만든다. 이 파일은 gitignore 대상이다. 브라우저 버전, OS, origin, 권한 조건 중 하나라도 비면 실행이 실패한다.
 
+## CI 실행
+
+`Release Readiness`는 PR에서 대상 브랜치의 기준 커밋을, `main` push에서 push 전 커밋을 체크아웃 결과와 비교한다. Web·비동기·cleanup 소스, 진입점, 배포 패키지·빌드 설정, E2E와 실행기, 의존성 파일, 워크플로가 바뀌면 최신 Chromium 시나리오를 실행한다. 비교할 커밋이 없는 경우에도 실행한다.
+
+실행 결과는 해당 워크플로의 `browser-report-chromium-latest` artifact에 JSON으로 남는다. Chrome 83은 아래 버전 변경 절차에 따라 별도로 실행한다.
+
 ## Playwright 버전 변경
 
 1. 갱신 전 `package.json`과 `pnpm-lock.yaml`의 `@playwright/test` 버전을 확인한다. 기존 결과가 없거나 테스트 입력이 바뀌었으면 기존 버전으로 두 브라우저 검사를 실행한다.

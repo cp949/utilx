@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Enable corepack
         run: corepack enable
@@ -41,3 +43,44 @@ jobs:
       - name: Check npm package contents
         working-directory: packages/utilx
         run: npm pack --dry-run
+
+      - name: Detect changes that need browser verification
+        id: browser-changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # 비교할 커밋을 가져올 수 없으면 브라우저 검증을 실행한다.
+          required=true
+          if [[ -n "$BASE_SHA" ]] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            status=0
+            git diff --quiet "$BASE_SHA" HEAD -- \
+              packages/utilx/src/web packages/utilx/src/async packages/utilx/src/disposable \
+              packages/utilx/src/index.ts packages/utilx/src/core.ts packages/utilx/package.json \
+              packages/utilx/tsconfig.json tsconfig.base.json \
+              e2e playwright.config.ts scripts/run-browser.mjs ':(glob)scripts/browser-*.mjs' \
+              package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/release-readiness.yml \
+              || status=$?
+            case "$status" in
+              0) required=false ;;
+              1) ;;
+              *) exit "$status" ;;
+            esac
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+
+      - name: Install Playwright Chromium
+        if: steps.browser-changes.outputs.required == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Chromium browser verification
+        if: steps.browser-changes.outputs.required == 'true'
+        run: node scripts/run-browser.mjs chromium-latest
+
+      - name: Upload Chromium verification report
+        if: ${{ !cancelled() && steps.browser-changes.outputs.required == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-report-chromium-latest
+          path: test-results/browser-report-chromium-latest.json
+          if-no-files-found: warn
